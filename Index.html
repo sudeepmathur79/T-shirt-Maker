@@ -1,0 +1,214 @@
+import React, { useState, useEffect } from 'react';
+
+// Main application component
+const App = () => {
+  // Lists of options for the user to choose from
+  const characters = ['Iron Man', 'Captain America', 'Thor', 'Hulk', 'Black Widow', 'Hawkeye', 'Black Panther', 'Doctor Strange', 'Spider-Man', 'Captain Marvel'];
+  const poses = ['Standing victoriously', 'In a dynamic action pose', 'Looking determined', 'Flying through the air', 'Crouching heroically'];
+  const backdrops = ['New York City skyline at night', 'Ancient Asgardian throne room', 'A lush jungle planet', 'The vastness of space', 'A futuristic S.H.I.E.L.D. facility'];
+  const activities = ['Wielding a mystical artifact', 'Defending civilians from an attack', 'Pondering a difficult decision', 'Training with a new team member', 'Enjoying a quiet moment of peace'];
+
+  // State variables for user selections, API call status, and the image URL
+  const [selectedCharacter, setSelectedCharacter] = useState('');
+  const [selectedPose, setSelectedPose] = useState('');
+  const [selectedBackdrop, setSelectedBackdrop] = useState('');
+  const [selectedActivity, setSelectedActivity] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Function to create a random prompt suggestion
+  const getRandomSuggestion = () => {
+    const randomChar = characters[Math.floor(Math.random() * characters.length)];
+    const randomPose = poses[Math.floor(Math.random() * poses.length)];
+    const randomBackdrop = backdrops[Math.floor(Math.random() * backdrops.length)];
+    const randomActivity = activities[Math.floor(Math.random() * activities.length)];
+
+    setSelectedCharacter(randomChar);
+    setSelectedPose(randomPose);
+    setSelectedBackdrop(randomBackdrop);
+    setSelectedActivity(randomActivity);
+  };
+
+  // Function to handle the image generation API call with exponential backoff
+  const generateImage = async (retryCount = 0) => {
+    if (!selectedCharacter || !selectedPose || !selectedBackdrop || !selectedActivity) {
+      setError('Please select an option for all categories before generating.');
+      return;
+    }
+
+    const prompt = `${selectedCharacter} ${selectedPose}, ${selectedActivity}, on a backdrop of ${selectedBackdrop}, highly detailed, comic book style, cinematic lighting`;
+    setIsLoading(true);
+    setError(null);
+    setImageUrl('');
+
+    try {
+      const payload = { instances: { prompt: prompt }, parameters: { "sampleCount": 1 } };
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${apiKey}`;
+
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        throw new Error(`API error: ${response.statusText}`);
+      }
+
+      const result = await response.json();
+
+      if (result.predictions && result.predictions.length > 0 && result.predictions[0].bytesBase64Encoded) {
+        const base64Data = result.predictions[0].bytesBase64Encoded;
+        const newImageUrl = `data:image/png;base64,${base64Data}`;
+        setImageUrl(newImageUrl);
+      } else {
+        throw new Error('Image generation failed or response format was unexpected.');
+      }
+    } catch (err) {
+      if (retryCount < 3) {
+        const delay = Math.pow(2, retryCount) * 1000; // Exponential backoff
+        setTimeout(() => generateImage(retryCount + 1), delay);
+        console.warn(`API call failed, retrying in ${delay / 1000}s...`);
+      } else {
+        setError(`Failed to generate image after multiple retries. Please try again. Error: ${err.message}`);
+        console.error('Final API call failed:', err);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // A component for a selection button
+  const SelectionButton = ({ option, selected, onClick }) => (
+    <button
+      onClick={onClick}
+      className={`
+        px-4 py-2 m-1 font-semibold rounded-lg transition-colors duration-200 ease-in-out
+        ${selected
+          ? 'bg-blue-600 text-white shadow-lg'
+          : 'bg-gray-200 text-gray-800 hover:bg-blue-500 hover:text-white'
+        }
+        active:scale-95
+      `}
+    >
+      {option}
+    </button>
+  );
+
+  return (
+    <div className="min-h-screen bg-gray-100 flex flex-col items-center p-4 md:p-8 font-sans">
+      <div className="w-full max-w-4xl bg-white p-6 md:p-10 rounded-xl shadow-2xl flex flex-col items-center">
+        <h1 className="text-3xl md:text-4xl font-bold text-center text-gray-800 mb-2">
+          Avengers Design Generator
+        </h1>
+        <p className="text-sm md:text-md text-gray-600 text-center mb-8">
+          Select your favorite hero, a pose, a backdrop, and an activity to create a unique image.
+        </p>
+
+        {/* Character Selection */}
+        <div className="w-full mb-6">
+          <h2 className="text-xl font-bold mb-2 text-gray-700">1. Select an Avenger:</h2>
+          <div className="flex flex-wrap justify-center md:justify-start">
+            {characters.map((char) => (
+              <SelectionButton
+                key={char}
+                option={char}
+                selected={selectedCharacter === char}
+                onClick={() => setSelectedCharacter(char)}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Pose Selection */}
+        <div className="w-full mb-6">
+          <h2 className="text-xl font-bold mb-2 text-gray-700">2. Choose a Pose:</h2>
+          <div className="flex flex-wrap justify-center md:justify-start">
+            {poses.map((pose) => (
+              <SelectionButton
+                key={pose}
+                option={pose}
+                selected={selectedPose === pose}
+                onClick={() => setSelectedPose(pose)}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Backdrop Selection */}
+        <div className="w-full mb-6">
+          <h2 className="text-xl font-bold mb-2 text-gray-700">3. Pick a Backdrop:</h2>
+          <div className="flex flex-wrap justify-center md:justify-start">
+            {backdrops.map((backdrop) => (
+              <SelectionButton
+                key={backdrop}
+                option={backdrop}
+                selected={selectedBackdrop === backdrop}
+                onClick={() => setSelectedBackdrop(backdrop)}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Activity Selection */}
+        <div className="w-full mb-6">
+          <h2 className="text-xl font-bold mb-2 text-gray-700">4. Select an Activity:</h2>
+          <div className="flex flex-wrap justify-center md:justify-start">
+            {activities.map((activity) => (
+              <SelectionButton
+                key={activity}
+                option={activity}
+                selected={selectedActivity === activity}
+                onClick={() => setSelectedActivity(activity)}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="w-full flex flex-col md:flex-row justify-center md:justify-between items-center mb-8">
+          <button
+            onClick={generateImage}
+            disabled={isLoading || !selectedCharacter || !selectedPose || !selectedBackdrop || !selectedActivity}
+            className={`
+              w-full md:w-auto px-6 py-3 font-bold text-lg rounded-xl transition-all duration-300 ease-in-out
+              ${isLoading || !selectedCharacter || !selectedPose || !selectedBackdrop || !selectedActivity
+                ? 'bg-gray-400 text-gray-700 cursor-not-allowed'
+                : 'bg-green-500 text-white shadow-lg hover:bg-green-600 active:scale-95'
+              }
+              mb-4 md:mb-0
+            `}
+          >
+            {isLoading ? 'Generating...' : 'Generate Image'}
+          </button>
+          <button
+            onClick={getRandomSuggestion}
+            className="w-full md:w-auto px-6 py-3 font-bold text-lg rounded-xl bg-blue-500 text-white shadow-lg hover:bg-blue-600 active:scale-95 transition-all duration-300 ease-in-out"
+          >
+            Get a Random Suggestion
+          </button>
+        </div>
+
+        {/* Image Display */}
+        {error && (
+          <div className="w-full text-center p-4 bg-red-100 text-red-700 rounded-lg mb-4">
+            {error}
+          </div>
+        )}
+        {imageUrl && (
+          <div className="w-full mt-4 flex justify-center">
+            <img
+              src={imageUrl}
+              alt="Generated Marvel design"
+              className="w-full max-w-2xl h-auto rounded-xl shadow-lg border-4 border-gray-200"
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default App;
